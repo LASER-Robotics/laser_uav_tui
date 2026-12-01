@@ -10,7 +10,11 @@ from typing import Dict, List, Optional
 import rclpy
 import yaml
 
-from laser_uav_tui.node_graph import GraphPanelRenderer, init_graph_color_pairs
+from laser_uav_tui.node_graph import (
+    GraphPanelRenderer,
+    init_graph_color_pairs,
+    is_lifecycle_action_blocked,
+)
 from laser_uav_tui.ros_backend import LaserRosBackend
 from laser_uav_tui.state import TuiSnapshot, TuiStateStore
 
@@ -259,6 +263,9 @@ class LaserUavTUI:
         node = snapshot.graph.nodes[focused]
         if not node.is_lifecycle or not node.can_change_state:
             self.store.set_toast(f"{node.name} is not a Lifecycle node", "WARN", 2.5)
+            return
+        if is_lifecycle_action_blocked(node.full_name, action):
+            self.store.set_toast(f"Safety lock: cannot {action} {node.name}", "WARN", 3.0)
             return
         self.backend.enqueue_lifecycle(node.full_name, action)
 

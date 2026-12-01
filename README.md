@@ -30,7 +30,7 @@ The executable is `tui`. `--config` is optional and selects extra topics to moni
 | `H` / `h` | Toggle live topic Hz labels on the graph edges (`ON` / `OFF`). |
 | `I` / `i` | Toggle or switch the right sidebar to **Node Inspector**. |
 | `L` / `l` | Toggle or switch the right sidebar to **Alerts (`/rosout` WARN/ERROR)** without reducing graph height. |
-| `C` / `A` / `D` / `X` | (When focused on a Lifecycle node in the graph) Send `Configure` / `Activate` / `Deactivate` / `Cleanup`. |
+| `C` / `A` / `D` / `X` | (When focused on a Lifecycle node in the graph) Send `Configure` / `Activate` / `Deactivate` / `Cleanup`. `Deactivate` and `Cleanup` are safety-locked for `control_manager`, `estimation_manager`, `px4_api`, and `ap_api`. |
 | `C` | (When focused on the Alerts sidebar) Clear captured alerts. |
 | Tab | Cycle keyboard focus across Telemetry, Node Graph, and Alerts sidebar. |
 | Enter | Select an action, edit a coordinate or send the goal. |

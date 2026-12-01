@@ -49,6 +49,25 @@ IGNORED_NODE_NAMES = {
     '_NODE_NAME_UNKNOWN_',
 }
 
+# Flight-critical lifecycle nodes that must never be deactivated or cleaned up from the TUI.
+PROTECTED_LIFECYCLE_NODES = {
+    'control_manager',
+    'estimation_manager',
+    'px4_api',
+    'ap_api',
+}
+
+PROTECTED_LIFECYCLE_ACTIONS = {
+    'deactivate',
+    'cleanup',
+}
+
+
+def is_lifecycle_action_blocked(node_name_or_full: str, action: str) -> bool:
+    """Return True if a lifecycle transition is safety-locked for flight-critical nodes."""
+    short = (node_name_or_full or '').rsplit('/', 1)[-1]
+    return short in PROTECTED_LIFECYCLE_NODES and (action or '').lower() in PROTECTED_LIFECYCLE_ACTIONS
+
 # Hints to order common UAV pipeline stages left-to-right when cycles exist.
 STAGE_HINTS = (
     (('px4_dds', 'fmu_dds', 'bare_dds', 'mavlink', 'gazebo', 'bridge', 'driver', 'camera', 'lidar', 'gps', 'sensor'), 0),
@@ -270,6 +289,11 @@ class GraphMonitor:
 
     def request_lifecycle_transition(self, full_name: str, action: str, on_done=None):
         """Trigger an async Lifecycle ChangeState transition on a node (call from ROS thread)."""
+        if is_lifecycle_action_blocked(full_name, action):
+            node_short = full_name.rsplit('/', 1)[-1]
+            if on_done:
+                on_done(False, f"LOCKED: {node_short} cannot {action}")
+            return
         if not HAS_LIFECYCLE_MSGS:
             if on_done:
                 on_done(False, "lifecycle_msgs unavailable")
@@ -1690,16 +1714,25 @@ class GraphPanelRenderer:
 
         # Lifecycle quick controls if applicable
         if target.is_lifecycle and target.can_change_state and row < body_end:
+            is_protected = target.name in PROTECTED_LIFECYCLE_NODES
             if panel_focused:
                 if target.lifecycle_state == 'UNCONF':
                     lc_hint = "LC: [c]Configure"
+                    lc_attr = curses.color_pair(PAIR_WIRE_AMBER) | curses.A_BOLD
                 elif target.lifecycle_state == 'INACT':
-                    lc_hint = "LC: [a]Activate [x]Cleanup"
+                    lc_hint = "LC: [a]Activate (cln LOCK)" if is_protected else "LC: [a]Activate [x]Cleanup"
+                    lc_attr = curses.color_pair(PAIR_WIRE_AMBER) | curses.A_BOLD
                 elif target.lifecycle_state == 'ACTIVE':
-                    lc_hint = "LC: [d]Deactivate"
+                    if is_protected:
+                        lc_hint = "LC: [LOCKED] flight-critical"
+                        lc_attr = curses.color_pair(5) | curses.A_BOLD
+                    else:
+                        lc_hint = "LC: [d]Deactivate"
+                        lc_attr = curses.color_pair(PAIR_WIRE_AMBER) | curses.A_BOLD
                 else:
-                    lc_hint = "LC: [c]Conf [a]Act [d]Deact [x]Cln"
-                _put(lc_hint, curses.color_pair(PAIR_WIRE_AMBER) | curses.A_BOLD)
+                    lc_hint = "LC: [c]Conf [a]Act (d/x LOCK)" if is_protected else "LC: [c]Conf [a]Act [d]Deact [x]Cln"
+                    lc_attr = curses.color_pair(PAIR_WIRE_AMBER) | curses.A_BOLD
+                _put(lc_hint, lc_attr)
             else:
                 _put("Press [Tab] for Lifecycle cmds", curses.color_pair(2) | curses.A_DIM)
 

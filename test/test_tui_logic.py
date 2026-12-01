@@ -7,12 +7,14 @@ from rclpy.qos import QoSDurabilityPolicy, QoSReliabilityPolicy
 
 from laser_uav_tui.node_graph import (
     GraphEdgeInfo,
+    GraphMonitor,
     GraphNodeInfo,
     GraphPanelRenderer,
     GraphSnapshot,
     TopicLink,
     check_qos_compatible,
     compute_node_layers,
+    is_lifecycle_action_blocked,
 )
 from laser_uav_tui.ros_backend import TopicMonitor
 from laser_uav_tui.state import TuiStateStore, UavSnapshot
@@ -225,4 +227,84 @@ def test_multi_uav_scroll_menu_clamp_and_graph_scope():
         # GoTo popup stayed clamped within screen height (0 <= y < 28)
         assert any('GOTO' in txt for _, _, txt in rendered)
         assert all(0 <= y < 28 for y, _, _ in rendered)
+
+
+def test_flight_critical_lifecycle_safety_lock():
+    # Helper blocks deactivate/cleanup for flight-critical managers and hardware APIs
+    for node_name in (
+        '/uav1/control_manager',
+        '/uav2/estimation_manager',
+        '/uav1/px4_api',
+        '/uav3/ap_api',
+        'control_manager',
+        'estimation_manager',
+        'px4_api',
+        'ap_api',
+    ):
+        assert is_lifecycle_action_blocked(node_name, 'deactivate') is True
+        assert is_lifecycle_action_blocked(node_name, 'cleanup') is True
+        assert is_lifecycle_action_blocked(node_name, 'configure') is False
+        assert is_lifecycle_action_blocked(node_name, 'activate') is False
+
+    for safe_node in ('/uav1/planning_manager', '/uav1/imu_filter'):
+        assert is_lifecycle_action_blocked(safe_node, 'deactivate') is False
+        assert is_lifecycle_action_blocked(safe_node, 'cleanup') is False
+
+    # Backend GraphMonitor blocks before creating or calling any ROS client
+    fake_node = MagicMock()
+    mon = GraphMonitor(fake_node)
+    mon._change_state_services['/uav1/control_manager'] = '/uav1/control_manager/change_state'
+    results = []
+    mon.request_lifecycle_transition('/uav1/control_manager', 'deactivate', on_done=lambda ok, msg: results.append((ok, msg)))
+    mon.request_lifecycle_transition('/uav1/estimation_manager', 'cleanup', on_done=lambda ok, msg: results.append((ok, msg)))
+    assert len(results) == 2
+    assert all(ok is False and 'LOCKED' in msg for ok, msg in results)
+    fake_node.create_client.assert_not_called()
+
+    # TUI blocks d/x on protected nodes with WARN toast, allows a/c and allows d/x on planning_manager
+    store = TuiStateStore()
+    store.update_graph(
+        GraphSnapshot(
+            scope_label='UAV1',
+            nodes={
+                '/uav1/control_manager': GraphNodeInfo(
+                    '/uav1/control_manager', 'control_manager', '/uav1',
+                    is_lifecycle=True, can_change_state=True, lifecycle_state='ACTIVE',
+                ),
+                '/uav1/estimation_manager': GraphNodeInfo(
+                    '/uav1/estimation_manager', 'estimation_manager', '/uav1',
+                    is_lifecycle=True, can_change_state=True, lifecycle_state='ACTIVE',
+                ),
+                '/uav1/planning_manager': GraphNodeInfo(
+                    '/uav1/planning_manager', 'planning_manager', '/uav1',
+                    is_lifecycle=True, can_change_state=True, lifecycle_state='ACTIVE',
+                ),
+            },
+            timestamp=1.0,
+        )
+    )
+    backend = MagicMock()
+    scr = _FakeStdscr(36, 130)
+    with patch('curses.color_pair', return_value=0), patch('curses.curs_set'):
+        ui = LaserUavTUI(scr, store, backend)
+        snap = store.get_snapshot()
+
+        for protected in ('/uav1/control_manager', '/uav1/estimation_manager'):
+            ui.graph_renderer.focused_node = protected
+            ui._trigger_lifecycle(snap, 'deactivate')
+            ui._trigger_lifecycle(snap, 'cleanup')
+        backend.enqueue_lifecycle.assert_not_called()
+        assert store.get_snapshot().toast_level == 'WARN'
+        assert 'Safety lock' in store.get_snapshot().toast_msg
+
+        # Activate on estimation_manager is still allowed
+        ui.graph_renderer.focused_node = '/uav1/estimation_manager'
+        ui._trigger_lifecycle(snap, 'activate')
+        backend.enqueue_lifecycle.assert_called_with('/uav1/estimation_manager', 'activate')
+
+        # Deactivate/cleanup on planning_manager is still allowed
+        ui.graph_renderer.focused_node = '/uav1/planning_manager'
+        ui._trigger_lifecycle(snap, 'deactivate')
+        backend.enqueue_lifecycle.assert_called_with('/uav1/planning_manager', 'deactivate')
+
 
