@@ -22,10 +22,19 @@ The executable is `tui`. `--config` is optional and selects extra topics to moni
 
 | Key | Action |
 | --- | --- |
-| Up / Down | Select a UAV or menu item. |
+| Up / Down | Select a UAV, navigate nodes in the graph, or scroll the alerts sidebar. |
+| Left / Right | Navigate columns in the node graph when focused. |
 | `M` / `m` | Open the action menu for the selected UAV. |
+| `G` / `g` | Cycle node graph layout: `SPLIT` (below telemetry) → `FULL` → `OFF`. |
+| `+` / `-` / `0` | Zoom the 2D node graph from `10%` to `100%` in `10%` steps (`0` resets to `60%`). |
+| `H` / `h` | Toggle live topic Hz labels on the graph edges (`ON` / `OFF`). |
+| `I` / `i` | Toggle or switch the right sidebar to **Node Inspector**. |
+| `L` / `l` | Toggle or switch the right sidebar to **Alerts (`/rosout` WARN/ERROR)** without reducing graph height. |
+| `C` / `A` / `D` / `X` | (When focused on a Lifecycle node in the graph) Send `Configure` / `Activate` / `Deactivate` / `Cleanup`. |
+| `C` | (When focused on the Alerts sidebar) Clear captured alerts. |
+| Tab | Cycle keyboard focus across Telemetry, Node Graph, and Alerts sidebar. |
 | Enter | Select an action, edit a coordinate or send the goal. |
-| Escape | Close a menu or cancel coordinate entry. |
+| Escape | Close a menu, cancel coordinate entry, or return focus to Telemetry. |
 | Ctrl+C | Exit. |
 
 The action menu provides Arm, Takeoff, Land, Disarm and GoTo. In GoTo, select World or Relative mode and enter position in metres and heading in radians. The managers and hardware API decide whether a command can be accepted in the current flight state.
