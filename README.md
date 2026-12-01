@@ -43,6 +43,8 @@ The action menu provides Arm, Takeoff, Land, Disarm and GoTo. In GoTo, select Wo
 
 ![GoTo coordinate entry.](images/goto_interface.png)
 
+![Alerts sidebar alongside the 2D node graph.](images/alerts_interface.png)
+
 ## Interfaces
 
 For a vehicle named `uav1`:
